@@ -21,6 +21,7 @@ set(RENDERER_OPENGL_SOURCES
     src/core/renderer/opengl/TextureOpenGL.cpp
     src/core/renderer/opengl/VertexBuffer.cpp
     src/core/renderer/opengl/IndexBuffer.cpp
+    third_party/glad/src/glad.c
 )
 
 set(RENDERER_VULKAN_SOURCES
@@ -36,10 +37,6 @@ set(CORE_SOURCES
     src/core/Window.cpp
 )
 
-set(EXTERNAL_SOURCES
-    third_party/glad/src/glad.c
-)
-
 add_custom_target(copy_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         ${CMAKE_SOURCE_DIR}/assets
@@ -49,7 +46,6 @@ add_custom_target(copy_assets ALL
 add_executable(scop
     ${APP_SOURCES}
     ${CORE_SOURCES}
-    ${EXTERNAL_SOURCES}
 )
 
 target_compile_options(scop PRIVATE
@@ -59,6 +55,7 @@ target_compile_options(scop PRIVATE
 
 if(RENDERER_OPENGL)
     target_compile_definitions(scop PRIVATE USE_OPENGL=1)
+    target_include_directories(scop PRIVATE third_party/glad/include)
     target_sources(scop PRIVATE
         ${RENDERER_OPENGL_SOURCES}
     )
@@ -172,9 +169,6 @@ FetchContent_Declare(SDL3
 )
 FetchContent_MakeAvailable(SDL3)
 
-target_include_directories(scop PRIVATE
-    third_party/glad/include
-    src
-)
+target_include_directories(scop PRIVATE src)
 
 target_link_libraries(scop PRIVATE SDL3::SDL3)

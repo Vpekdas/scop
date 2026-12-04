@@ -4,7 +4,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <glad/glad.h>
 #include <optional>
 #include <vector>
 #include <vulkan/vulkan_raii.hpp>
