@@ -158,7 +158,7 @@ FetchContent_MakeAvailable(SDL3)
 
 target_include_directories(scop PRIVATE
     third_party/glad/include
-    include
+    src
 )
 
 target_link_libraries(scop PRIVATE SDL3::SDL3)

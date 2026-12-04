@@ -6,12 +6,12 @@
 #include <glad/glad.h>
 #include <memory>
 
-#include "ITexture.hpp"
+#include "core/renderer/ITexture.hpp"
 #include "Mesh.hpp"
-#include "Window.hpp"
+#include "core/Window.hpp"
 #include "camera.hpp"
 #include "math/Matrix4.hpp"
-#include "renderer/IRenderer.hpp"
+#include "core/renderer/IRenderer.hpp"
 
 #include "IndexBuffer.hpp"
 #include "ShaderOpenGL.hpp"

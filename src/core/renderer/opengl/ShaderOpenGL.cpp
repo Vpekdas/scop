@@ -1,7 +1,7 @@
 #include <cstdio>
 #include <print>
-#include "renderer/opengl/ShaderOpenGL.hpp"
-#include "renderer/opengl/RendererOpenGL.hpp"
+#include "ShaderOpenGL.hpp"
+#include "RendererOpenGL.hpp"
 #include <alloca.h>
 #include <fstream>
 #include <sstream>

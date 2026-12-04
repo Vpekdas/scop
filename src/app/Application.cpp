@@ -1,12 +1,12 @@
-#include "app/Application.hpp"
+#include "Application.hpp"
 #include <memory>
 
 #ifdef USE_OPENGL
-#include "renderer/opengl/RendererOpenGL.hpp"
+#include "core/renderer/opengl/RendererOpenGL.hpp"
 #endif
 
 #ifdef USE_VULKAN
-#include "renderer/vulkan/RendererVulkan.hpp"
+#include "core/renderer/vulkan/RendererVulkan.hpp"
 #endif
 
 Application::Application(uint32_t width, uint32_t height, const char* title) : _camera(0.0f, 0.0f, 10.0f)

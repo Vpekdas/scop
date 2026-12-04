@@ -1,9 +1,9 @@
 #pragma once
 
 #include "Mesh.hpp"
-#include "Window.hpp"
+#include "core/Window.hpp"
 #include "camera.hpp"
-#include "renderer/IRenderer.hpp"
+#include "core/renderer/IRenderer.hpp"
 #include <memory>
 
 class Mesh;

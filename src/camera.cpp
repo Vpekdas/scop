@@ -1,6 +1,6 @@
 #include "camera.hpp"
 #include "SDL3/SDL_keyboard.h"
-#include "renderer/opengl/RendererOpenGL.hpp"
+#include "core/renderer/opengl/RendererOpenGL.hpp"
 
 void Camera::Move(float deltaTime)
 {

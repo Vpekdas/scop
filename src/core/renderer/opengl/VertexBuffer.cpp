@@ -1,5 +1,5 @@
-#include "renderer/opengl/VertexBuffer.hpp"
-#include "renderer/opengl/RendererOpenGL.hpp"
+#include "VertexBuffer.hpp"
+#include "RendererOpenGL.hpp"
 
 VertexBuffer::VertexBuffer(const void *data, unsigned int size) {
     GlCall(glGenBuffers(1, &_rendererId));

@@ -5,8 +5,8 @@
 
 #include "SDL3/SDL_video.h"
 
-#include "renderer/vulkan/RendererVulkan.hpp"
-#include "renderer/vulkan/VertexInput.hpp"
+#include "RendererVulkan.hpp"
+#include "VertexInput.hpp"
 #include <algorithm>
 #include <alloca.h>
 #include <cassert>

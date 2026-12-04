@@ -1,5 +1,5 @@
-#include "renderer/opengl/TextureOpenGL.hpp"
-#include "renderer/opengl/RendererOpenGL.hpp"
+#include "TextureOpenGL.hpp"
+#include "RendererOpenGL.hpp"
 #include <fstream>
 #include <stdexcept>
 #include <vector>

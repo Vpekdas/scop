@@ -1,10 +1,8 @@
 #pragma once
 
-#include "ITexture.hpp"
+#include "core/renderer/ITexture.hpp"
 #include <cstdint>
 #include <memory>
-#include <span>
-#include <string>
 #include <vector>
 
 struct tImageTGA
@@ -15,11 +13,11 @@ struct tImageTGA
     int sizeY;
 };
 
-class TextureVulkan : public ITexture
+class TextureOpenGL : public ITexture
 {
     public:
-    TextureVulkan(const std::string& path);
-    ~TextureVulkan();
+    TextureOpenGL(const std::string& path);
+    ~TextureOpenGL();
 
     void Bind(unsigned int slot = 0) const override;
     void Unbind();
@@ -37,14 +35,8 @@ class TextureVulkan : public ITexture
     // https://github.com/gamedev-net/nehe-opengl/blob/master/glut/lesson22/lesson22_glut/src/tga.cpp
     void LoadTGA(const std::string& filename);
 
-    // Decoded pixels are always RGBA8, ready for a Vulkan staging upload.
-    std::span<const unsigned char> GetPixels() const
-    {
-        return {_localBuffer.get(), static_cast<size_t>(_width) * _height * 4};
-    }
-
     private:
-    void ConvertToRGBA();
+    unsigned int _rendererID;
     std::string _filePath;
     std::unique_ptr<unsigned char[]> _localBuffer;
     uint32_t _width;

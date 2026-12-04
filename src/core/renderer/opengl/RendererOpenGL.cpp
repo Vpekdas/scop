@@ -1,8 +1,8 @@
 #include <cstddef>
-#include "renderer/opengl/RendererOpenGL.hpp"
-#include "renderer/opengl/IndexBuffer.hpp"
-#include "renderer/opengl/ShaderOpenGL.hpp"
-#include "renderer/opengl/TextureOpenGL.hpp"
+#include "RendererOpenGL.hpp"
+#include "IndexBuffer.hpp"
+#include "ShaderOpenGL.hpp"
+#include "TextureOpenGL.hpp"
 #include <cstdio>
 #include <print>
 

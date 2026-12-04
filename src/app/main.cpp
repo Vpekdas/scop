@@ -1,6 +1,6 @@
 #include <cstdio>
 #include <print>
-#include "app/Application.hpp"
+#include "Application.hpp"
 #include <filesystem>
 
 int main(int ac, char** av)
