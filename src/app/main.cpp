@@ -3,26 +3,23 @@
 #include "Application.hpp"
 #include <filesystem>
 
-int main(int ac, char** av)
+int main()
 {
-    if (ac != 3)
-    {
-        std::println(stderr, "Error: Usage is <scop> <.obj> <texture.tga>");
-        return 1;
-    }
-
     try
     {
         Application app(1280, 720, "scop");
 
-        app.LoadMesh(std::filesystem::path(av[1]));
-        app.LoadTexture(std::filesystem::path(av[2]));
-        app.LoadNoiseTexture(std::filesystem::path(ASSET_DIR) / "textures" / "solidnoise.tga");
+        const std::filesystem::path assets = ASSET_DIR;
+        const auto knightModel = assets / "models" / "knight.obj";
+        auto& knight = app.GetScene().AddMesh(Mesh(knightModel.string()));
+        knight.material = Material((assets / "textures" / "knight.tga").string());
+        knight.dissolveNoiseTexturePath = (assets / "textures" / "solidnoise.tga").string();
 
         app.Run();
     }
-    catch (std::exception& ex)
+    catch (const std::exception& ex)
     {
         std::println(stderr, "{}", ex.what());
+        return 1;
     }
 }

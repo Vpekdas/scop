@@ -10,23 +10,22 @@ struct UniformBuffer {
     float4x4 proj;
 };
 [[vk::binding(0, 0)]] ConstantBuffer<UniformBuffer> ubo;
-[[vk::binding(1, 0)]] Sampler2D texture;
 
 struct VSOutput
 {
     float4 pos : SV_Position;
-    float2 texCoord;
+    float pointSize : SV_PointSize;
+    [[vk::location(0)]] float2 texCoord;
+    [[vk::location(1)]] nointerpolation float grayShade;
 };
 
 [shader("vertex")]
-VSOutput vertMain(VSInput input) {
+VSOutput vertMain(VSInput input, uint vertexIndex : SV_VulkanVertexID) {
     VSOutput output;
     output.pos = mul(ubo.proj, mul(ubo.view, mul(ubo.model, float4(input.inPos, 1.0))));
+    output.pointSize = 1.0;
     output.texCoord = input.inTexCoord;
+    // The vertex buffer stores three consecutive vertices per triangle.
+    output.grayShade = 0.4 + float(vertexIndex / 3u % 42u) / 42.0 * 0.2;
     return output;
-}
-
-[shader("fragment")]
-float4 fragMain(VSOutput vertIn) : SV_TARGET {
-    return texture.Sample(vertIn.texCoord);
 }

@@ -1,17 +1,18 @@
 #include "Scene.hpp"
-#include <stdexcept>
+#include <utility>
 
-void Scene::LoadMesh(const std::string& path)
+Scene::Renderable& Scene::AddMesh(Mesh mesh)
 {
-    _mesh = std::make_unique<Mesh>(path);
+    _renderable = {std::move(mesh), Material{}, std::nullopt};
+    return _renderable;
 }
 
-const Mesh& Scene::GetMesh() const
+Scene::Renderable& Scene::GetRenderable()
 {
-    if (!_mesh)
-    {
-        throw std::runtime_error("Scene: model not set");
-    }
+    return _renderable;
+}
 
-    return *_mesh;
+const Scene::Renderable& Scene::GetRenderable() const
+{
+    return _renderable;
 }

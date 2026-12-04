@@ -1,5 +1,9 @@
 #include "Application.hpp"
+#include <SDL3/SDL.h>
+#include <algorithm>
+#include <chrono>
 #include <memory>
+#include <stdexcept>
 
 #ifdef USE_OPENGL
 #include "core/renderer/opengl/RendererOpenGL.hpp"
@@ -48,72 +52,119 @@ Application::~Application()
 
 void Application::Run()
 {
+    if (!_renderer)
+    {
+        throw std::runtime_error("No renderer configured");
+    }
 
-    Uint64 lastTime = SDL_GetPerformanceCounter();
+    auto& renderable = _scene.GetRenderable();
+    _renderer->Start(renderable);
 
-    _renderer->Start(_scene.GetMesh());
+    using Clock = std::chrono::steady_clock;
+    auto lastTime = Clock::now();
 
     while (_isRunning)
-
     {
-        Uint64 currentTime = SDL_GetPerformanceCounter();
-        SDL_Event event;
-
-        float deltaTime = (currentTime - lastTime) / (float)SDL_GetPerformanceFrequency();
+        const auto currentTime = Clock::now();
+        const float deltaTime = std::chrono::duration<float>(currentTime - lastTime).count();
         lastTime = currentTime;
 
-        while (SDL_PollEvent(&event))
-        {
-            if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || event.type == SDL_EVENT_QUIT)
-            {
-                _isRunning = false;
-            }
-            else if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED &&
-                     event.window.windowID == SDL_GetWindowID(_window->GetSDLWindow()))
-            {
-                _renderer->OnWindowResized();
-            }
-            else if (event.type == SDL_EVENT_KEY_DOWN)
-            {
-                switch (event.key.key)
-                {
-                case SDLK_ESCAPE:
-                    _isRunning = false;
-                    break;
-                case SDLK_F1:
-                    _renderer->SetPolygonMode(RenderMode::POINT);
-                    break;
-                case SDLK_F2:
-                    _renderer->SetPolygonMode(RenderMode::LINE);
-                    break;
-                case SDLK_F3:
-                    _renderer->SetPolygonMode(RenderMode::FILL);
-                    break;
-                case SDLK_F4:
-                    _renderer->ApplyTexture();
-                    break;
-                case SDLK_F5:
-                    _renderer->ApplyDissolve();
-                    break;
-                case SDLK_X:
-                    _renderer->SetRotationAxis(RotationAxis::X);
-                    break;
-                case SDLK_Y:
-                    _renderer->SetRotationAxis(RotationAxis::Y);
-                    break;
-                case SDLK_Z:
-                    _renderer->SetRotationAxis(RotationAxis::Z);
-                    break;
-                case SDLK_SPACE:
-                    _renderer->SetRotationAxis(RotationAxis::NONE);
-                    break;
-                }
-            }
-        }
-
-        _camera.Move(deltaTime);
-        _renderer->Update(deltaTime, _camera);
-        _renderer->Render();
+        ProcessInput(deltaTime, renderable);
+        UpdateRenderable(deltaTime, renderable);
+        _renderer->Update(_camera);
+        _renderer->Render(renderable);
         _renderer->SwapBuffers();
     }
+}
+
+void Application::ProcessInput(float deltaTime, const Scene::Renderable& renderable)
+{
+    SDL_Event event;
+    while (SDL_PollEvent(&event))
+    {
+        if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || event.type == SDL_EVENT_QUIT)
+        {
+            _isRunning = false;
+        }
+        else if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED &&
+                 event.window.windowID == SDL_GetWindowID(_window->GetSDLWindow()))
+        {
+            _renderer->OnWindowResized();
+        }
+        else if (event.type == SDL_EVENT_KEY_DOWN)
+        {
+            switch (event.key.key)
+            {
+            case SDLK_ESCAPE:
+                _isRunning = false;
+                break;
+            case SDLK_F1:
+                _renderer->SetPolygonMode(RenderMode::POINT);
+                break;
+            case SDLK_F2:
+                _renderer->SetPolygonMode(RenderMode::LINE);
+                break;
+            case SDLK_F3:
+                _renderer->SetPolygonMode(RenderMode::FILL);
+                break;
+            case SDLK_F4:
+                _targetTextureBlend = renderable.textureBlend >= 1.0f ? 0.0f : 1.0f;
+                break;
+            case SDLK_F5:
+                if (renderable.dissolveNoiseTexturePath)
+                {
+                    _dissolveActive = !_dissolveActive;
+                }
+                break;
+            case SDLK_X:
+                _rotationAxis = RotationAxis::X;
+                break;
+            case SDLK_Y:
+                _rotationAxis = RotationAxis::Y;
+                break;
+            case SDLK_Z:
+                _rotationAxis = RotationAxis::Z;
+                break;
+            case SDLK_SPACE:
+                _rotationAxis = RotationAxis::NONE;
+                break;
+            }
+        }
+    }
+
+    constexpr float movementSpeed = 10.0f;
+    constexpr float turnSpeed = 10.0f;
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    const float moveX = (keys[SDL_SCANCODE_D] - keys[SDL_SCANCODE_A]) * movementSpeed * deltaTime;
+    const float moveZ = (keys[SDL_SCANCODE_S] - keys[SDL_SCANCODE_W]) * movementSpeed * deltaTime;
+    const float turn = (keys[SDL_SCANCODE_LEFT] - keys[SDL_SCANCODE_RIGHT]) * turnSpeed * deltaTime;
+    _camera.Move(Vector3(moveX, 0.0f, moveZ), turn);
+}
+
+void Application::UpdateRenderable(float deltaTime, Scene::Renderable& renderable)
+{
+    constexpr float rotationStep = 0.5f;
+    auto& rotation = renderable.transform.rotation;
+    switch (_rotationAxis)
+    {
+    case RotationAxis::X:
+        rotation = rotation * Matrix4::rotationX(rotationStep);
+        break;
+    case RotationAxis::Y:
+        rotation = rotation * Matrix4::rotationY(rotationStep);
+        break;
+    case RotationAxis::Z:
+        rotation = rotation * Matrix4::rotationZ(rotationStep);
+        break;
+    case RotationAxis::NONE:
+        break;
+    }
+
+    constexpr float blendStep = 0.02f;
+    auto& textureBlend = renderable.textureBlend;
+    textureBlend += std::clamp(_targetTextureBlend - textureBlend, -blendStep, blendStep);
+
+    const float dissolveSpeed = _dissolveActive ? 0.75f : -0.75f;
+    auto& dissolveAmount = renderable.dissolveAmount;
+    dissolveAmount = std::clamp(dissolveAmount + deltaTime * dissolveSpeed, 0.0f, 1.0f);
 }

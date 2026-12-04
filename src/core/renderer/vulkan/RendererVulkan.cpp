@@ -2,6 +2,7 @@
 #include "SDL3/SDL_vulkan.h"
 #include "UniformBufferObject.hpp"
 #include "camera.hpp"
+#include "core/Material.hpp"
 #include "math/vector.hpp"
 
 #include "SDL3/SDL_video.h"
@@ -61,8 +62,9 @@ RendererVulkan::RendererVulkan(Window& window) : _window(window)
     CreateLogicalDevice();
     CreateSwapChain();
     CreateImageViews();
+    CreateDepthResources();
     CreateDescriptorSetLayout();
-    CreateGraphicsPipeline();
+    CreateGraphicsPipelines();
     CreateCommandPool();
     CreateCommandBuffers();
     CreateUniformBuffers();
@@ -243,10 +245,11 @@ void RendererVulkan::CreateLogicalDevice()
         queueInfos.push_back({.queueFamilyIndex = family, .queueCount = 1, .pQueuePriorities = &queuePriority});
     }
 
+    _supportsNonSolidFill = _physicalDevice.getFeatures().fillModeNonSolid;
     vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features,
                        vk::PhysicalDeviceVulkan12Features, vk::PhysicalDeviceVulkan13Features>
         featureChain = {
-            {.features = {.samplerAnisotropy = true}}, // Enable anisotropic filtering
+            {.features = {.fillModeNonSolid = _supportsNonSolidFill, .samplerAnisotropy = true}},
             {.shaderDrawParameters = true},            // Enable shader draw parameters from Vulkan 1.1
             {.separateDepthStencilLayouts = true},
             {.synchronization2 = true, .dynamicRendering = true} // Enable rendering and image barriers
@@ -392,12 +395,16 @@ void RendererVulkan::CreateImageViews()
 void RendererVulkan::CreateDescriptorSetLayout()
 {
 
-    std::array<vk::DescriptorSetLayoutBinding, 2> bindings{
+    std::array<vk::DescriptorSetLayoutBinding, 3> bindings{
         {{.binding = 0,
           .descriptorType = vk::DescriptorType::eUniformBuffer,
           .descriptorCount = 1,
           .stageFlags = vk::ShaderStageFlagBits::eVertex},
          {.binding = 1,
+          .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+          .descriptorCount = 1,
+          .stageFlags = vk::ShaderStageFlagBits::eFragment},
+         {.binding = 2,
           .descriptorType = vk::DescriptorType::eCombinedImageSampler,
           .descriptorCount = 1,
           .stageFlags = vk::ShaderStageFlagBits::eFragment}}};
@@ -408,16 +415,18 @@ void RendererVulkan::CreateDescriptorSetLayout()
     _descriptorSetLayout = vk::raii::DescriptorSetLayout(_device, layoutInfo);
 }
 
-void RendererVulkan::CreateGraphicsPipeline()
+void RendererVulkan::CreateGraphicsPipelines()
 {
-
-    const auto shaderPath = std::filesystem::path(ASSET_DIR) / "shaders/spirv/Basic.spv";
-    vk::raii::ShaderModule shaderModule = CreateShaderModule(readFile(shaderPath.string()));
+    const auto shaderDirectory = std::filesystem::path(ASSET_DIR) / "shaders/spirv";
+    const auto meshShader = CreateShaderModule(readFile((shaderDirectory / "Mesh.spv").string()));
+    const auto grayShader = CreateShaderModule(readFile((shaderDirectory / "Gray.spv").string()));
+    const auto textureShader = CreateShaderModule(readFile((shaderDirectory / "Texture.spv").string()));
+    const auto dissolveShader = CreateShaderModule(readFile((shaderDirectory / "Dissolve.spv").string()));
 
     vk::PipelineShaderStageCreateInfo vertShaderStageInfo{
-        .stage = vk::ShaderStageFlagBits::eVertex, .module = shaderModule, .pName = "vertMain"};
+        .stage = vk::ShaderStageFlagBits::eVertex, .module = meshShader, .pName = "vertMain"};
     vk::PipelineShaderStageCreateInfo fragShaderStageInfo{
-        .stage = vk::ShaderStageFlagBits::eFragment, .module = shaderModule, .pName = "fragMain"};
+        .stage = vk::ShaderStageFlagBits::eFragment, .pName = "fragMain"};
     vk::PipelineShaderStageCreateInfo shaderStages[] = {vertShaderStageInfo, fragShaderStageInfo};
 
     std::vector<vk::DynamicState> dynamicStates = {vk::DynamicState::eViewport, vk::DynamicState::eScissor};
@@ -454,8 +463,12 @@ void RendererVulkan::CreateGraphicsPipeline()
         .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                           vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
 
-    vk::PipelineLayoutCreateInfo pipelineLayoutInfo{
-        .setLayoutCount = 1, .pSetLayouts = &*_descriptorSetLayout, .pushConstantRangeCount = 0};
+    const vk::PushConstantRange surfaceRange{
+        .stageFlags = vk::ShaderStageFlagBits::eFragment, .offset = 0, .size = sizeof(SurfaceParameters)};
+    vk::PipelineLayoutCreateInfo pipelineLayoutInfo{.setLayoutCount = 1,
+                                                    .pSetLayouts = &*_descriptorSetLayout,
+                                                    .pushConstantRangeCount = 1,
+                                                    .pPushConstantRanges = &surfaceRange};
     _pipelineLayout = vk::raii::PipelineLayout(_device, pipelineLayoutInfo);
 
     vk::PipelineColorBlendStateCreateInfo colorBlending{.logicOpEnable = vk::False,
@@ -486,8 +499,24 @@ void RendererVulkan::CreateGraphicsPipeline()
          .pColorAttachmentFormats = &_swapChainSurfaceFormat.format,
          .depthAttachmentFormat = FindDepthFormat()}};
 
-    _graphicsPipeline =
-        vk::raii::Pipeline(_device, nullptr, pipelineCreateInfoChain.get<vk::GraphicsPipelineCreateInfo>());
+    constexpr auto modes = std::array{RenderMode::POINT, RenderMode::LINE, RenderMode::FILL};
+    constexpr auto polygonModes = std::array{vk::PolygonMode::ePoint, vk::PolygonMode::eLine, vk::PolygonMode::eFill};
+    constexpr auto fallbackTopologies = std::array{vk::PrimitiveTopology::ePointList, vk::PrimitiveTopology::eLineList,
+                                                   vk::PrimitiveTopology::eTriangleList};
+    const auto& pipelineInfo = pipelineCreateInfoChain.get<vk::GraphicsPipelineCreateInfo>();
+    for (size_t i = 0; i < modes.size(); ++i)
+    {
+        rasterizer.polygonMode = _supportsNonSolidFill ? polygonModes[i] : vk::PolygonMode::eFill;
+        inputAssembly.topology = _supportsNonSolidFill ? vk::PrimitiveTopology::eTriangleList : fallbackTopologies[i];
+
+        auto& pipelines = _polygonPipelines[static_cast<size_t>(modes[i])];
+        shaderStages[1].module = grayShader;
+        pipelines.gray = vk::raii::Pipeline(_device, nullptr, pipelineInfo);
+        shaderStages[1].module = textureShader;
+        pipelines.texture = vk::raii::Pipeline(_device, nullptr, pipelineInfo);
+        shaderStages[1].module = dissolveShader;
+        pipelines.dissolve = vk::raii::Pipeline(_device, nullptr, pipelineInfo);
+    }
 }
 
 void RendererVulkan::CreateCommandPool()
@@ -508,15 +537,9 @@ void RendererVulkan::CreateDepthResources()
     _depthImageView = CreateImageView(*_depthImage, depthFormat, vk::ImageAspectFlagBits::eDepth);
 }
 
-void RendererVulkan::CreateTextureImage()
+RendererVulkan::SampledImage RendererVulkan::UploadTexture(const TextureVulkan& texture, vk::Format format)
 {
-    const auto* texture = dynamic_cast<const TextureVulkan*>(_texture.get());
-    if (!texture)
-    {
-        throw std::runtime_error("Expected Vulkan texture");
-    }
-
-    const auto pixels = texture->GetPixels();
+    const auto pixels = texture.GetPixels();
     const vk::DeviceSize imageSize = pixels.size();
 
     auto [stagingBuffer, stagingBufferMemory] =
@@ -526,25 +549,24 @@ void RendererVulkan::CreateTextureImage()
     std::memcpy(data, pixels.data(), imageSize);
     stagingBufferMemory.unmapMemory();
 
-    std::tie(_textureImage, _textureImageMemory) =
-        CreateImage(texture->GetWidth(), texture->GetHeight(), vk::Format::eR8G8B8A8Srgb, vk::ImageTiling::eOptimal,
+    auto [image, memory] =
+        CreateImage(texture.GetWidth(), texture.GetHeight(), format, vk::ImageTiling::eOptimal,
                     vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled,
                     vk::MemoryPropertyFlagBits::eDeviceLocal);
+    SampledImage sampledImage{std::move(memory), std::move(image), {nullptr}};
 
     vk::raii::CommandBuffer commandBuffer = BeginSingleTimeCommands();
-    TransitionImageLayout(commandBuffer, _textureImage, vk::ImageLayout::eUndefined,
+    TransitionImageLayout(commandBuffer, sampledImage.image, vk::ImageLayout::eUndefined,
                           vk::ImageLayout::eTransferDstOptimal);
-    CopyBufferToImage(commandBuffer, stagingBuffer, _textureImage, static_cast<uint32_t>(texture->GetWidth()),
-                      static_cast<uint32_t>(texture->GetHeight()));
+    CopyBufferToImage(commandBuffer, stagingBuffer, sampledImage.image, texture.GetWidth(), texture.GetHeight());
 
-    TransitionImageLayout(commandBuffer, _textureImage, vk::ImageLayout::eTransferDstOptimal,
+    TransitionImageLayout(commandBuffer, sampledImage.image, vk::ImageLayout::eTransferDstOptimal,
                           vk::ImageLayout::eShaderReadOnlyOptimal);
     EndSingleTimeCommands(std::move(commandBuffer));
+    sampledImage.view = CreateImageView(*sampledImage.image, format, vk::ImageAspectFlagBits::eColor);
+    return sampledImage;
 }
-void RendererVulkan::CreateTextureImageView()
-{
-    _textureImageView = CreateImageView(*_textureImage, vk::Format::eR8G8B8A8Srgb, vk::ImageAspectFlagBits::eColor);
-}
+
 void RendererVulkan::CreateTextureSampler()
 {
     vk::PhysicalDeviceProperties properties = _physicalDevice.getProperties();
@@ -591,19 +613,19 @@ void RendererVulkan::CreateSyncObjects()
 
 void RendererVulkan::CreateVertexBuffer(const Mesh& mesh)
 {
-    const auto& vertices = mesh._vertexBuffer;
-    if (vertices.empty())
-    {
-        throw std::runtime_error("Mesh has no vertices");
-    }
-    const vk::DeviceSize bufferSize = sizeof(Vertex) * vertices.size();
+    const auto& indices = mesh._verticesIndices;
+    const vk::DeviceSize bufferSize = sizeof(Vertex) * indices.size();
 
     auto [stagingBuffer, stagingBufferMemory] =
         CreateBuffer(bufferSize, vk::BufferUsageFlagBits::eTransferSrc,
                      vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent);
 
-    void* dataStaging = stagingBufferMemory.mapMemory(0, bufferSize);
-    memcpy(dataStaging, vertices.data(), bufferSize);
+    // Consecutive triangle corners let the shader derive a face shade from the vertex index.
+    auto* data = static_cast<std::byte*>(stagingBufferMemory.mapMemory(0, bufferSize));
+    for (size_t i = 0; i < indices.size(); ++i)
+    {
+        std::memcpy(data + i * sizeof(Vertex), &mesh._vertexBuffer[indices[i]], sizeof(Vertex));
+    }
     stagingBufferMemory.unmapMemory();
 
     std::tie(_vertexBuffer, _vertexBufferMemory) =
@@ -611,14 +633,16 @@ void RendererVulkan::CreateVertexBuffer(const Mesh& mesh)
                      vk::MemoryPropertyFlagBits::eDeviceLocal);
 
     CopyBuffer(stagingBuffer, _vertexBuffer, bufferSize);
+    _vertexCount = static_cast<uint32_t>(indices.size());
 }
 
-void RendererVulkan::CreateIndexBuffer(const Mesh& mesh)
+void RendererVulkan::CreateWireframeIndexBuffer()
 {
-    const auto& indices = mesh._verticesIndices;
-    if (indices.empty())
+    std::vector<uint32_t> indices;
+    indices.reserve(static_cast<size_t>(_vertexCount) * 2);
+    for (uint32_t corner = 0; corner < _vertexCount; corner += 3)
     {
-        throw std::runtime_error("Mesh has no index data");
+        indices.insert(indices.end(), {corner, corner + 1, corner + 1, corner + 2, corner + 2, corner});
     }
 
     const vk::DeviceSize bufferSize = sizeof(uint32_t) * indices.size();
@@ -631,12 +655,12 @@ void RendererVulkan::CreateIndexBuffer(const Mesh& mesh)
     std::memcpy(data, indices.data(), static_cast<size_t>(bufferSize));
     stagingBufferMemory.unmapMemory();
 
-    std::tie(_indexBuffer, _indexBufferMemory) =
+    std::tie(_wireframeIndexBuffer, _wireframeIndexBufferMemory) =
         CreateBuffer(bufferSize, vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst,
                      vk::MemoryPropertyFlagBits::eDeviceLocal);
 
-    CopyBuffer(stagingBuffer, _indexBuffer, bufferSize);
-    _indexCount = static_cast<uint32_t>(indices.size());
+    CopyBuffer(stagingBuffer, _wireframeIndexBuffer, bufferSize);
+    _wireframeIndexCount = static_cast<uint32_t>(indices.size());
 }
 void RendererVulkan::CreateUniformBuffers()
 {
@@ -656,7 +680,7 @@ void RendererVulkan::CreateDescriptorPool()
 {
     std::array<vk::DescriptorPoolSize, 2> poolSize{
         {{.type = vk::DescriptorType::eUniformBuffer, .descriptorCount = MAX_FRAMES_IN_FLIGHT},
-         {.type = vk::DescriptorType::eCombinedImageSampler, .descriptorCount = MAX_FRAMES_IN_FLIGHT}}};
+         {.type = vk::DescriptorType::eCombinedImageSampler, .descriptorCount = 2 * MAX_FRAMES_IN_FLIGHT}}};
 
     vk::DescriptorPoolCreateInfo poolInfo{.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
                                           .maxSets = MAX_FRAMES_IN_FLIGHT,
@@ -673,14 +697,21 @@ void RendererVulkan::CreateDescriptorSets()
                                             .pSetLayouts = layouts.data()};
     _descriptorSets = _device.allocateDescriptorSets(allocInfo);
 
+    const vk::DescriptorImageInfo baseColorInfo{.sampler = *_textureSampler,
+                                                .imageView = *_baseColorImage->view,
+                                                .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
+    // Both pipelines share the same descriptor layout.
+    vk::DescriptorImageInfo noiseInfo = baseColorInfo;
+    if (_dissolveNoiseImage)
+    {
+        noiseInfo.imageView = *_dissolveNoiseImage->view;
+    }
+
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
     {
         vk::DescriptorBufferInfo bufferInfo{
             .buffer = _uniformBuffers[i], .offset = 0, .range = sizeof(UniformBufferObject)};
-        const vk::DescriptorImageInfo imageInfo{.sampler = *_textureSampler,
-                                                .imageView = *_textureImageView,
-                                                .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
-        const std::array<vk::WriteDescriptorSet, 2> writes{
+        const std::array<vk::WriteDescriptorSet, 3> writes{
             {{.dstSet = *_descriptorSets[i],
               .dstBinding = 0,
               .descriptorCount = 1,
@@ -690,7 +721,12 @@ void RendererVulkan::CreateDescriptorSets()
               .dstBinding = 1,
               .descriptorCount = 1,
               .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-              .pImageInfo = &imageInfo}}};
+              .pImageInfo = &baseColorInfo},
+             {.dstSet = *_descriptorSets[i],
+              .dstBinding = 2,
+              .descriptorCount = 1,
+              .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+              .pImageInfo = &noiseInfo}}};
         _device.updateDescriptorSets(writes, {});
     }
 }
@@ -733,7 +769,7 @@ RendererVulkan::CreateImage(uint32_t width, uint32_t height, vk::Format format, 
     return {std::move(image), std::move(imageMemory)};
 }
 
-void RendererVulkan::RecordCommandBuffer(uint32_t imageIndex)
+void RendererVulkan::RecordCommandBuffer(uint32_t imageIndex, const SurfaceParameters& surface)
 {
     auto& commandBuffer = _commandBuffers[_frameIndex];
     commandBuffer.begin({});
@@ -775,16 +811,32 @@ void RendererVulkan::RecordCommandBuffer(uint32_t imageIndex)
                                        .pDepthAttachment = &depthAttachmentInfo};
 
     commandBuffer.beginRendering(renderingInfo);
-    commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *_graphicsPipeline);
+    const bool dissolving = _dissolveNoiseImage && surface.dissolveAmount > 0.0f;
+    const auto& pipelines = _polygonPipelines[static_cast<size_t>(_polygonMode)];
+    const bool textured = surface.textureBlend > 0.0f;
+    const auto& surfacePipeline = textured ? pipelines.texture : pipelines.gray;
+    const auto& pipeline = dissolving ? pipelines.dissolve : surfacePipeline;
+    commandBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *pipeline);
     commandBuffer.setViewport(0, vk::Viewport(0.0f, static_cast<float>(_swapChainExtent.height),
                                               static_cast<float>(_swapChainExtent.width),
                                               -static_cast<float>(_swapChainExtent.height), 0.0f, 1.0f));
     commandBuffer.setScissor(0, vk::Rect2D(vk::Offset2D(0, 0), _swapChainExtent));
     commandBuffer.bindVertexBuffers(0, *_vertexBuffer, {0});
-    commandBuffer.bindIndexBuffer(*_indexBuffer, 0, vk::IndexType::eUint32);
     commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, _pipelineLayout, 0,
                                      *_descriptorSets[_frameIndex], nullptr);
-    commandBuffer.drawIndexed(_indexCount, 1, 0, 0, 0);
+    if (textured || dissolving)
+    {
+        commandBuffer.pushConstants(*_pipelineLayout, vk::ShaderStageFlagBits::eFragment, 0, sizeof(surface), &surface);
+    }
+    if (!_supportsNonSolidFill && _polygonMode == RenderMode::LINE)
+    {
+        commandBuffer.bindIndexBuffer(*_wireframeIndexBuffer, 0, vk::IndexType::eUint32);
+        commandBuffer.drawIndexed(_wireframeIndexCount, 1, 0, 0, 0);
+    }
+    else
+    {
+        commandBuffer.draw(_vertexCount, 1, 0, 0);
+    }
 
     commandBuffer.endRendering();
 
@@ -946,11 +998,10 @@ void RendererVulkan::CopyBufferToImage(vk::raii::CommandBuffer& commandBuffer, c
     commandBuffer.copyBufferToImage(buffer, image, vk::ImageLayout::eTransferDstOptimal, region);
 }
 
-void RendererVulkan::UpdateUniformBuffer(uint32_t currentImage)
+void RendererVulkan::UpdateUniformBuffer(uint32_t currentImage, const Scene::Renderable& renderable)
 {
     UniformBufferObject ubo{};
-    // Matrix4 multiplication uses row indexing over column-major storage.
-    ubo.model = _translateToOrigin * _accumulatedRotationMatrix;
+    ubo.model = renderable.transform.GetModelMatrix(renderable.mesh._pivot);
     ubo.view = _viewMatrix;
     // Right-handed projection with Vulkan's [0, 1] depth range.
     // Y is already corrected by the negative viewport height.
@@ -991,95 +1042,31 @@ RendererVulkan::~RendererVulkan()
     _device.waitIdle();
 }
 
-Matrix4 RendererVulkan::GetFinalMatrix(RotationAxis activeAxis, const Matrix4& accumulatedRotationMatrix)
+void RendererVulkan::Start(const Scene::Renderable& renderable)
 {
-    Matrix4 rotationMatrix = Matrix4(1.0f);
-
-    switch (activeAxis)
-    {
-    case RotationAxis::X:
-        rotationMatrix = Matrix4::rotationX(ROTATION_SPEED);
-        break;
-    case RotationAxis::Y:
-        rotationMatrix = Matrix4::rotationY(ROTATION_SPEED);
-        break;
-    case RotationAxis::Z:
-        rotationMatrix = Matrix4::rotationZ(ROTATION_SPEED);
-        break;
-    case RotationAxis::NONE:
-        break;
-    }
-
-    return accumulatedRotationMatrix * rotationMatrix;
-}
-
-void RendererVulkan::Start(const Mesh& mesh)
-{
-    if (!_texture)
-    {
-        throw std::runtime_error("Renderer: texture not set");
-    }
-
-    if (!_noiseTexture)
-    {
-        throw std::runtime_error("Renderer: noise texture not set");
-    }
+    const Mesh& mesh = renderable.mesh;
+    const TextureVulkan baseColorTexture(renderable.material.GetBaseColorTexturePath());
     CreateVertexBuffer(mesh);
-    CreateIndexBuffer(mesh);
-    _translateToOrigin = Matrix4::translation(-mesh._pivot);
-    CreateDepthResources();
-    CreateTextureImage();
-    CreateTextureImageView();
+    if (!_supportsNonSolidFill)
+    {
+        CreateWireframeIndexBuffer();
+    }
+    _baseColorImage.emplace(UploadTexture(baseColorTexture, vk::Format::eR8G8B8A8Srgb));
+    if (renderable.dissolveNoiseTexturePath)
+    {
+        const TextureVulkan noiseTexture(*renderable.dissolveNoiseTexturePath);
+        _dissolveNoiseImage.emplace(UploadTexture(noiseTexture, vk::Format::eR8G8B8A8Unorm));
+    }
     CreateTextureSampler();
     CreateDescriptorSets();
 }
 
-void RendererVulkan::Update(float deltaTime, Camera& camera)
+void RendererVulkan::Update(const Camera& camera)
 {
-    if (_transitioning)
-    {
-        if (_blendFactor < _targetBlendFactor)
-        {
-            _blendFactor += BLEND_SPEED;
-            if (_blendFactor >= _targetBlendFactor)
-            {
-                _blendFactor = _targetBlendFactor;
-                _transitioning = false;
-            }
-        }
-        else if (_blendFactor > _targetBlendFactor)
-        {
-            _blendFactor -= BLEND_SPEED;
-            if (_blendFactor <= _targetBlendFactor)
-            {
-                _blendFactor = _targetBlendFactor;
-                _transitioning = false;
-            }
-        }
-    }
-
-    if (_useDissolve)
-    {
-        _dissolveAmount += deltaTime * 0.75f;
-        if (_dissolveAmount > 1.0f)
-        {
-            _dissolveAmount = 1.0f;
-        }
-    }
-    else
-    {
-        _dissolveAmount -= deltaTime * 0.75f;
-        if (_dissolveAmount < 0.0f)
-        {
-            _dissolveAmount = 0.0f;
-        }
-    }
-
     _viewMatrix = Matrix4::rotationY(camera.rotationAngle) * Matrix4::translation(-camera.pos);
-    _accumulatedRotationMatrix = GetFinalMatrix(_activeAxis, _accumulatedRotationMatrix);
 }
 
-void RendererVulkan::Render()
+void RendererVulkan::Render(const Scene::Renderable& renderable)
 {
     int width = 0;
     int height = 0;
@@ -1121,9 +1108,9 @@ void RendererVulkan::Render()
 
     auto& renderFinished = _renderFinishedSemaphores[imageIndex];
     commandBuffer.reset();
-    RecordCommandBuffer(imageIndex);
+    RecordCommandBuffer(imageIndex, {.textureBlend = renderable.textureBlend, .dissolveAmount = renderable.dissolveAmount});
 
-    UpdateUniformBuffer(_frameIndex);
+    UpdateUniformBuffer(_frameIndex, renderable);
 
     const vk::PipelineStageFlags waitStage = vk::PipelineStageFlagBits::eColorAttachmentOutput;
     const vk::SubmitInfo submitInfo{.waitSemaphoreCount = 1,
@@ -1159,5 +1146,5 @@ void RendererVulkan::SwapBuffers()
 
 void RendererVulkan::SetPolygonMode(RenderMode mode)
 {
-    (void)mode;
+    _polygonMode = mode;
 }

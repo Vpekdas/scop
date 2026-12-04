@@ -1,15 +1,28 @@
 #pragma once
 
+#include "Material.hpp"
 #include "Mesh.hpp"
-#include <memory>
+#include "Transform.hpp"
+#include <optional>
 #include <string>
 
 class Scene
 {
     public:
-    void LoadMesh(const std::string& path);
-    const Mesh& GetMesh() const;
+    struct Renderable
+    {
+        Mesh mesh;
+        Material material;
+        std::optional<std::string> dissolveNoiseTexturePath;
+        Transform transform{};
+        float textureBlend = 0.0f;
+        float dissolveAmount = 0.0f;
+    };
+
+    Renderable& AddMesh(Mesh mesh);
+    Renderable& GetRenderable();
+    const Renderable& GetRenderable() const;
 
     private:
-    std::unique_ptr<Mesh> _mesh;
+    Renderable _renderable;
 };

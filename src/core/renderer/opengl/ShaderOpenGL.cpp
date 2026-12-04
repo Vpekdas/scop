@@ -5,13 +5,27 @@
 #include <alloca.h>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
-ShaderOpenGL::ShaderOpenGL(const std::string& filename) : _rendererId(0)
+static std::string ReadShaderSource(const std::string& path)
 {
-    ShaderProgramSource source = ParseShader(filename);
-    _rendererId = CreateShader(source.vertexSource, source.fragmentSource);
+    std::ifstream file(path);
+    if (!file)
+    {
+        throw std::runtime_error("Failed to open shader: " + path);
+    }
+
+    std::ostringstream source;
+    source << file.rdbuf();
+    return source.str();
 }
+
+ShaderOpenGL::ShaderOpenGL(const std::string& vertexPath, const std::string& fragmentPath)
+    : _rendererId(CreateShader(ReadShaderSource(vertexPath), ReadShaderSource(fragmentPath)))
+{
+}
+
 ShaderOpenGL::~ShaderOpenGL()
 {
     GlCall(glDeleteProgram(_rendererId));
@@ -56,38 +70,6 @@ unsigned int ShaderOpenGL::CreateShader(const std::string& vertexShader, const s
     GlCall(glDeleteShader(fs));
 
     return program;
-}
-
-ShaderOpenGL::ShaderProgramSource ShaderOpenGL::ParseShader(const std::string& file)
-{
-    std::ifstream stream(file);
-
-    std::string line;
-    std::stringstream ss[2];
-
-    ShaderType type = ShaderType::NONE;
-
-    while (std::getline(stream, line))
-    {
-
-        if (line.find("#shader") != std::string::npos)
-        {
-            if (line.find("vertex") != std::string::npos)
-            {
-                type = ShaderType::VERTEX;
-            }
-            else if (line.find("fragment") != std::string::npos)
-            {
-                type = ShaderType::FRAGMENT;
-            }
-        }
-        else
-        {
-            ss[(int)type] << line << "\n";
-        }
-    }
-
-    return {ss[0].str(), ss[1].str()};
 }
 
 void ShaderOpenGL::Bind() const

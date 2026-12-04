@@ -134,13 +134,28 @@ if(RENDERER_VULKAN)
         add_custom_target(${TARGET} DEPENDS "${SPIRV_OUTPUT}")
     endfunction()
 
-    add_slang_shader_target(basic_shader
-        SOURCES assets/shaders/slang/Basic.slang
-        OUTPUT_NAME Basic
-        ENTRY_POINTS vertMain fragMain
+    add_slang_shader_target(mesh_shader
+        SOURCES assets/shaders/slang/Mesh.slang
+        OUTPUT_NAME Mesh
+        ENTRY_POINTS vertMain
+    )
+    add_slang_shader_target(gray_shader
+        SOURCES assets/shaders/slang/Gray.slang
+        OUTPUT_NAME Gray
+        ENTRY_POINTS fragMain
+    )
+    add_slang_shader_target(texture_shader
+        SOURCES assets/shaders/slang/Texture.slang
+        OUTPUT_NAME Texture
+        ENTRY_POINTS fragMain
+    )
+    add_slang_shader_target(dissolve_shader
+        SOURCES assets/shaders/slang/Dissolve.slang
+        OUTPUT_NAME Dissolve
+        ENTRY_POINTS fragMain
     )
     add_custom_target(compile_shaders)
-    add_dependencies(compile_shaders basic_shader)
+    add_dependencies(compile_shaders mesh_shader gray_shader texture_shader dissolve_shader)
     add_dependencies(scop compile_shaders)
 endif()
 

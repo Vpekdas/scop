@@ -1,6 +1,7 @@
 #include <cstddef>
 #include "RendererOpenGL.hpp"
 #include "IndexBuffer.hpp"
+#include "core/Material.hpp"
 #include "Mesh.hpp"
 #include "ShaderOpenGL.hpp"
 #include "TextureOpenGL.hpp"
@@ -16,8 +17,6 @@
 #include <filesystem>
 #include <string>
 #include <vector>
-
-static Uint64 lastTime = SDL_GetPerformanceCounter();
 
 void GlClearError()
 {
@@ -63,39 +62,11 @@ RendererOpenGL::~RendererOpenGL()
     SDL_GL_DestroyContext(_GLContext);
 }
 
-Matrix4 RendererOpenGL::GetFinalMatrix(RotationAxis activeAxis, const Matrix4& accumulatedRotationMatrix)
+void RendererOpenGL::Start(const Scene::Renderable& renderable)
 {
-    Matrix4 rotationMatrix = Matrix4(1.0f);
-
-    switch (activeAxis)
-    {
-    case RotationAxis::X:
-        rotationMatrix = Matrix4::rotationX(ROTATION_SPEED);
-        break;
-    case RotationAxis::Y:
-        rotationMatrix = Matrix4::rotationY(ROTATION_SPEED);
-        break;
-    case RotationAxis::Z:
-        rotationMatrix = Matrix4::rotationZ(ROTATION_SPEED);
-        break;
-    case RotationAxis::NONE:
-        break;
-    }
-
-    return accumulatedRotationMatrix * rotationMatrix;
-}
-
-void RendererOpenGL::Start(const Mesh& mesh)
-{
-    if (!_texture)
-    {
-        throw std::runtime_error("Renderer: texture not set");
-    }
-
-    if (!_noiseTexture)
-    {
-        throw std::runtime_error("Renderer: noise texture not set");
-    }
+    const Mesh& mesh = renderable.mesh;
+    const std::filesystem::path assets = ASSET_DIR;
+    _baseColorTexture = std::make_unique<TextureOpenGL>(renderable.material.GetBaseColorTexturePath());
 
     GlCall(glEnable(GL_CULL_FACE));
     GlCall(glEnable(GL_DEPTH_TEST));
@@ -119,93 +90,58 @@ void RendererOpenGL::Start(const Mesh& mesh)
     GlCall(glEnableVertexAttribArray(1));
     GlCall(glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offsetof(Vertex, texCoord))));
 
-    _texture->Bind();
-    _noiseTexture->Bind(1);
+    const auto projectionMatrix =
+        Matrix4::perspective(45.0f, _window.GetWindowWidth(), _window.GetWindowHeight(), 0.1f, 1000.0f);
 
-    _projectionMatrix = Matrix4::perspective(45.0f, _window.GetWindowWidth(), _window.GetWindowHeight(), 0.1f, 1000.0f);
-    _translateToOrigin = Matrix4::translation(-mesh._pivot);
-    _translateBack = Matrix4::translation(mesh._pivot);
+    const std::filesystem::path shaderDirectory = assets / "shaders/glsl";
+    const auto vertexPath = (shaderDirectory / "Mesh.vert.glsl").string();
+    _grayShader = std::make_unique<ShaderOpenGL>(vertexPath, (shaderDirectory / "Gray.glsl").string());
+    _grayShader->Bind();
+    _grayShader->SetUniformMat4f("u_ProjectionMatrix", projectionMatrix);
 
-    const std::filesystem::path shaderDirectory = std::filesystem::path(ASSET_DIR) / "shaders/glsl";
-    _textureShader = std::make_unique<ShaderOpenGL>(shaderDirectory / "Basic.glsl");
-    _dissolveShader = std::make_unique<ShaderOpenGL>(shaderDirectory / "Dissolve.glsl");
+    _textureShader = std::make_unique<ShaderOpenGL>(vertexPath, (shaderDirectory / "Texture.glsl").string());
+    _textureShader->Bind();
+    _textureShader->SetUniform1i("u_Texture", 0);
+    _textureShader->SetUniformMat4f("u_ProjectionMatrix", projectionMatrix);
 
-    for (ShaderOpenGL* shader : {_textureShader.get(), _dissolveShader.get()})
+    if (renderable.dissolveNoiseTexturePath)
     {
-        shader->Bind();
-        shader->SetUniform1i("u_Texture", 0);
-        shader->SetUniformMat4f("u_ProjectionMatrix", _projectionMatrix);
+        _dissolveNoiseTexture = std::make_unique<TextureOpenGL>(*renderable.dissolveNoiseTexturePath);
+        _dissolveShader = std::make_unique<ShaderOpenGL>(vertexPath, (shaderDirectory / "Dissolve.glsl").string());
+        _dissolveShader->Bind();
+        _dissolveShader->SetUniform1i("u_Texture", 0);
+        _dissolveShader->SetUniform1i("u_DissolveTexture", 1);
+        _dissolveShader->SetUniformMat4f("u_ProjectionMatrix", projectionMatrix);
     }
-
-    _dissolveShader->Bind();
-    _dissolveShader->SetUniform1i("u_DissolveTexture", 1);
 }
 
-void RendererOpenGL::Update(float deltaTime, Camera& camera)
+void RendererOpenGL::Update(const Camera& camera)
 {
-    if (_transitioning)
-    {
-        if (_blendFactor < _targetBlendFactor)
-        {
-            _blendFactor += BLEND_SPEED;
-            if (_blendFactor >= _targetBlendFactor)
-            {
-                _blendFactor = _targetBlendFactor;
-                _transitioning = false;
-            }
-        }
-        else if (_blendFactor > _targetBlendFactor)
-        {
-            _blendFactor -= BLEND_SPEED;
-            if (_blendFactor <= _targetBlendFactor)
-            {
-                _blendFactor = _targetBlendFactor;
-                _transitioning = false;
-            }
-        }
-    }
-
-    if (_useDissolve)
-    {
-        _dissolveAmount += deltaTime * 0.75f;
-        if (_dissolveAmount > 1.0f)
-        {
-            _dissolveAmount = 1.0f;
-        }
-    }
-    else
-    {
-        _dissolveAmount -= deltaTime * 0.75f;
-        if (_dissolveAmount < 0.0f)
-        {
-            _dissolveAmount = 0.0f;
-        }
-    }
-
     _viewMatrix = Matrix4::rotationY(camera.rotationAngle) * Matrix4::translation(-camera.pos);
-    _accumulatedRotationMatrix = GetFinalMatrix(_activeAxis, _accumulatedRotationMatrix);
 }
 
-void RendererOpenGL::Render()
+void RendererOpenGL::Render(const Scene::Renderable& renderable)
 {
     GlCall(glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
 
-    Matrix4 modelMatrix = _translateToOrigin * _accumulatedRotationMatrix * _translateBack;
-
-    // Keep the dissolve shader active until the reverse transition finishes.
-    const bool dissolving = _useDissolve || _dissolveAmount > 0.0f;
-    ShaderOpenGL& shader = dissolving ? *_dissolveShader : *_textureShader;
+    const bool dissolving = _dissolveShader && renderable.dissolveAmount > 0.0f;
+    const bool textured = renderable.textureBlend > 0.0f;
+    auto& surfaceShader = textured ? *_textureShader : *_grayShader;
+    ShaderOpenGL& shader = dissolving ? *_dissolveShader : surfaceShader;
     shader.Bind();
 
-    _texture->Bind(0);
+    if (textured || dissolving)
+    {
+        _baseColorTexture->Bind(0);
+        shader.SetUniform1f("u_ModeFactor", renderable.textureBlend);
+    }
     if (dissolving)
     {
-        _noiseTexture->Bind(1);
-        shader.SetUniform1f("u_DissolveAmount", _dissolveAmount);
+        _dissolveNoiseTexture->Bind(1);
+        shader.SetUniform1f("u_DissolveAmount", renderable.dissolveAmount);
     }
-    shader.SetUniform1f("u_ModeFactor", _blendFactor);
     shader.SetUniformMat4f("u_ViewMatrix", _viewMatrix);
-    shader.SetUniformMat4f("u_ModelMatrix", modelMatrix);
+    shader.SetUniformMat4f("u_ModelMatrix", renderable.transform.GetModelMatrix(renderable.mesh._pivot));
 
     GlCall(glBindVertexArray(_VAO));
     _ib->Bind();

@@ -10,6 +10,7 @@
 class Mesh
 {
     public:
+    Mesh() = default;
     Mesh(const std::string& filename);
 
     void TriangulateFaces(const std::vector<std::string>& verticesString);

@@ -14,30 +14,31 @@ class Application
     ~Application();
 
     void Run();
-    void ProcessInput() {};
 
-    inline void LoadMesh(const std::string& path)
+    Scene& GetScene()
     {
-        _scene.LoadMesh(path);
-    }
-
-    inline void LoadTexture(const std::string& path)
-    {
-        std::unique_ptr<ITexture> tex = _renderer->CreateTexture(path);
-        _renderer->LoadTexture(std::move(tex));
-    }
-
-    inline void LoadNoiseTexture(const std::string& path)
-    {
-        std::unique_ptr<ITexture> tex = _renderer->CreateTexture(path);
-        _renderer->LoadNoiseTexture(std::move(tex));
+        return _scene;
     }
 
     private:
+    enum class RotationAxis
+    {
+        NONE,
+        X,
+        Y,
+        Z
+    };
+
+    void ProcessInput(float deltaTime, const Scene::Renderable& renderable);
+    void UpdateRenderable(float deltaTime, Scene::Renderable& renderable);
+
     std::unique_ptr<Window> _window;
     Scene _scene;
     std::unique_ptr<IRenderer> _renderer;
     Camera _camera;
 
+    RotationAxis _rotationAxis = RotationAxis::NONE;
+    float _targetTextureBlend = 0.0f;
+    bool _dissolveActive = false;
     bool _isRunning = true;
 };

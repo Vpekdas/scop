@@ -1,15 +1,14 @@
 #pragma once
 
 #include <SDL3/SDL.h>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <glad/glad.h>
-#include <memory>
 #include <optional>
 #include <vector>
 #include <vulkan/vulkan_raii.hpp>
 
-#include "core/renderer/ITexture.hpp"
 #include "core/Window.hpp"
 #include "camera.hpp"
 #include "math/Matrix4.hpp"
@@ -17,9 +16,6 @@
 #include "TextureVulkan.hpp"
 #include "vulkan/vulkan.hpp"
 
-constexpr float CAMERA_SPEED = 10.0f;
-constexpr float ROTATION_SPEED = 0.5f;
-constexpr float BLEND_SPEED = 0.02f;
 constexpr int MAX_FRAMES_IN_FLIGHT = 2;
 
 class RendererVulkan : public IRenderer
@@ -30,9 +26,9 @@ class RendererVulkan : public IRenderer
     explicit RendererVulkan(Window& window);
     ~RendererVulkan();
 
-    void Start(const Mesh& mesh) override;
-    void Update(float deltaTime, Camera& camera) override;
-    void Render() override;
+    void Start(const Scene::Renderable& renderable) override;
+    void Update(const Camera& camera) override;
+    void Render(const Scene::Renderable& renderable) override;
     void OnWindowResized() override
     {
         _framebufferResized = true;
@@ -40,50 +36,29 @@ class RendererVulkan : public IRenderer
 
     void SetPolygonMode(RenderMode mode) override;
 
-    inline void SetRotationAxis(RotationAxis axis) override
-    {
-        _activeAxis = axis;
-    }
-
     void SwapBuffers() override;
 
-    inline void LoadTexture(std::unique_ptr<ITexture> texture) override
-    {
-        _texture = std::move(texture);
-    }
-
-    inline void LoadNoiseTexture(std::unique_ptr<ITexture> texture) override
-    {
-        _noiseTexture = std::move(texture);
-    }
-
-    inline void ApplyDissolve() override
-    {
-        _useDissolve = !_useDissolve;
-    }
-
-    inline void ApplyTexture() override
-    {
-        _transitioning = true;
-
-        if (_blendFactor >= 1.0f)
-        {
-            _targetBlendFactor = 0.0f;
-        }
-        else
-        {
-            _targetBlendFactor = 1.0f;
-        }
-    }
-
-    inline std::unique_ptr<ITexture> CreateTexture(const std::string& path) override
-    {
-        return std::make_unique<TextureVulkan>(path);
-    }
-
-    Matrix4 GetFinalMatrix(RotationAxis activeAxis, const Matrix4& accumulatedRotationMatrix);
-
     private:
+    struct SampledImage
+    {
+        vk::raii::DeviceMemory memory;
+        vk::raii::Image image;
+        vk::raii::ImageView view;
+    };
+
+    struct PolygonPipelines
+    {
+        vk::raii::Pipeline gray{nullptr};
+        vk::raii::Pipeline texture{nullptr};
+        vk::raii::Pipeline dissolve{nullptr};
+    };
+
+    struct SurfaceParameters
+    {
+        float textureBlend;
+        float dissolveAmount;
+    };
+
     static vk::SurfaceFormatKHR ChooseSwapSurfaceFormat(const std::vector<vk::SurfaceFormatKHR>& availableFormats);
     static vk::PresentModeKHR ChooseSwapPresentMode(const std::vector<vk::PresentModeKHR>& availablePresentModes);
     [[nodiscard]] vk::raii::ShaderModule CreateShaderModule(const std::vector<char>& code) const;
@@ -100,16 +75,15 @@ class RendererVulkan : public IRenderer
     vk::raii::ImageView CreateImageView(const vk::Image& image, vk::Format format, vk::ImageAspectFlags aspectFlags);
     void CreateImageViews();
     void CreateDescriptorSetLayout();
-    void CreateGraphicsPipeline();
+    void CreateGraphicsPipelines();
     void CreateCommandPool();
     void CreateDepthResources();
-    void CreateTextureImage();
-    void CreateTextureImageView();
+    SampledImage UploadTexture(const TextureVulkan& texture, vk::Format format);
     void CreateTextureSampler();
     void CreateCommandBuffers();
     void CreateSyncObjects();
     void CreateVertexBuffer(const Mesh& mesh);
-    void CreateIndexBuffer(const Mesh& mesh);
+    void CreateWireframeIndexBuffer();
     void CreateUniformBuffers();
     void CreateDescriptorPool();
     void CreateDescriptorSets();
@@ -119,7 +93,7 @@ class RendererVulkan : public IRenderer
                                                                    vk::ImageTiling tiling, vk::ImageUsageFlags usage,
                                                                    vk::MemoryPropertyFlags properties);
 
-    void RecordCommandBuffer(uint32_t imageIndex);
+    void RecordCommandBuffer(uint32_t imageIndex, const SurfaceParameters& surface);
     void TransitionImageLayout(vk::Image image, vk::ImageLayout old_layout, vk::ImageLayout new_layout,
                                vk::AccessFlags2 src_access_mask, vk::AccessFlags2 dst_access_mask,
                                vk::PipelineStageFlags2 src_stage_mask, vk::PipelineStageFlags2 dst_stage_mask,
@@ -138,7 +112,7 @@ class RendererVulkan : public IRenderer
     void CopyBufferToImage(vk::raii::CommandBuffer& commandBuffer, const vk::raii::Buffer& buffer,
                            vk::raii::Image& image, uint32_t width, uint32_t height);
 
-    void UpdateUniformBuffer(uint32_t currentImage);
+    void UpdateUniformBuffer(uint32_t currentImage, const Scene::Renderable& renderable);
 
     vk::raii::CommandBuffer BeginSingleTimeCommands();
     void EndSingleTimeCommands(vk::raii::CommandBuffer&& commandBuffer);
@@ -169,7 +143,9 @@ class RendererVulkan : public IRenderer
     std::vector<vk::raii::ImageView> _swapChainImageViews{};
     vk::raii::DescriptorSetLayout _descriptorSetLayout{nullptr};
     vk::raii::PipelineLayout _pipelineLayout{nullptr};
-    vk::raii::Pipeline _graphicsPipeline{nullptr};
+    std::array<PolygonPipelines, 3> _polygonPipelines;
+    RenderMode _polygonMode = RenderMode::FILL;
+    bool _supportsNonSolidFill = false;
     vk::raii::CommandPool _commandPool{nullptr};
     vk::raii::CommandPool _transferCommandPool{nullptr};
     std::vector<vk::raii::CommandBuffer> _commandBuffers{};
@@ -180,40 +156,23 @@ class RendererVulkan : public IRenderer
     bool _framebufferResized = false;
     vk::raii::DeviceMemory _vertexBufferMemory{nullptr};
     vk::raii::Buffer _vertexBuffer{nullptr};
-    vk::raii::DeviceMemory _indexBufferMemory{nullptr};
-    vk::raii::Buffer _indexBuffer{nullptr};
+    vk::raii::DeviceMemory _wireframeIndexBufferMemory{nullptr};
+    vk::raii::Buffer _wireframeIndexBuffer{nullptr};
     std::vector<vk::raii::Buffer> _uniformBuffers{};
     std::vector<vk::raii::DeviceMemory> _uniformBuffersMemory{};
     std::vector<void*> _uniformBuffersMapped{};
     vk::raii::DescriptorPool _descriptorPool{nullptr};
     std::vector<vk::raii::DescriptorSet> _descriptorSets{};
-    vk::raii::DeviceMemory _textureImageMemory{nullptr};
-    vk::raii::Image _textureImage{nullptr};
-    vk::raii::ImageView _textureImageView{nullptr};
+    std::optional<SampledImage> _baseColorImage;
+    std::optional<SampledImage> _dissolveNoiseImage;
     vk::raii::Sampler _textureSampler{nullptr};
     vk::raii::DeviceMemory _depthImageMemory{nullptr};
     vk::raii::Image _depthImage{nullptr};
     vk::raii::ImageView _depthImageView{nullptr};
 
-    Matrix4 _translateToOrigin;
-    Matrix4 _translateBack;
-    Matrix4 _accumulatedRotationMatrix = Matrix4(1.0f);
-    Matrix4 _viewMatrix;
-    Matrix4 _projectionMatrix;
-
-    RotationAxis _activeAxis = RotationAxis::NONE;
-
     Window& _window;
+    Matrix4 _viewMatrix;
 
-    std::unique_ptr<ITexture> _texture;
-    std::unique_ptr<ITexture> _noiseTexture;
-
-    uint32_t _indexCount = 0;
-
-    float _dissolveAmount = 0.0f;
-    float _blendFactor = 0.0f;
-    float _targetBlendFactor = 0.0f;
-
-    bool _useDissolve = false;
-    bool _transitioning = false;
+    uint32_t _vertexCount = 0;
+    uint32_t _wireframeIndexCount = 0;
 };

@@ -6,20 +6,14 @@
 #include <glad/glad.h>
 #include <memory>
 
-#include "core/renderer/ITexture.hpp"
 #include "core/Window.hpp"
 #include "camera.hpp"
-#include "math/Matrix4.hpp"
 #include "core/renderer/IRenderer.hpp"
 
 #include "IndexBuffer.hpp"
 #include "ShaderOpenGL.hpp"
 #include "TextureOpenGL.hpp"
 #include "VertexBuffer.hpp"
-
-constexpr float CAMERA_SPEED = 10.0f;
-constexpr float ROTATION_SPEED = 0.5f;
-constexpr float BLEND_SPEED = 0.02f;
 
 // Ensure that if there is any GL error, it close the program and tell which GL
 // error code happened. #x -> transform into a string. For development purpose.
@@ -51,84 +45,30 @@ class RendererOpenGL : public IRenderer
     explicit RendererOpenGL(Window& window);
     ~RendererOpenGL();
 
-    void Start(const Mesh& mesh) override;
-    void Update(float deltaTime, Camera& camera) override;
-    void Render() override;
+    void Start(const Scene::Renderable& renderable) override;
+    void Update(const Camera& camera) override;
+    void Render(const Scene::Renderable& renderable) override;
 
     void SetPolygonMode(RenderMode mode) override;
 
-    inline void SetRotationAxis(RotationAxis axis) override
-    {
-        _activeAxis = axis;
-    }
-
     void SwapBuffers() override;
-
-    inline void LoadTexture(std::unique_ptr<ITexture> texture) override
-    {
-        _texture = std::move(texture);
-    }
-
-    inline void LoadNoiseTexture(std::unique_ptr<ITexture> texture) override
-    {
-        _noiseTexture = std::move(texture);
-    }
-
-    inline void ApplyDissolve() override
-    {
-        _useDissolve = !_useDissolve;
-    }
-
-    inline void ApplyTexture() override
-    {
-        _transitioning = true;
-
-        if (_blendFactor >= 1.0f)
-        {
-            _targetBlendFactor = 0.0f;
-        }
-        else
-        {
-            _targetBlendFactor = 1.0f;
-        }
-    }
-
-    inline std::unique_ptr<ITexture> CreateTexture(const std::string& path) override
-    {
-        return std::make_unique<TextureOpenGL>(path);
-    }
-
-    Matrix4 GetFinalMatrix(RotationAxis activeAxis, const Matrix4& accumulatedRotationMatrix);
 
     private:
     SDL_GLContext _GLContext;
 
-    Matrix4 _translateToOrigin;
-    Matrix4 _translateBack;
-    Matrix4 _accumulatedRotationMatrix = Matrix4(1.0f);
-    Matrix4 _viewMatrix;
-    Matrix4 _projectionMatrix;
-
-    RotationAxis _activeAxis = RotationAxis::NONE;
-
     Window& _window;
+    Matrix4 _viewMatrix;
 
     std::unique_ptr<VertexBuffer> _vb;
 
     std::unique_ptr<IndexBuffer> _ib;
 
+    std::unique_ptr<ShaderOpenGL> _grayShader;
     std::unique_ptr<ShaderOpenGL> _textureShader;
     std::unique_ptr<ShaderOpenGL> _dissolveShader;
 
-    std::unique_ptr<ITexture> _texture;
-    std::unique_ptr<ITexture> _noiseTexture;
+    std::unique_ptr<TextureOpenGL> _baseColorTexture;
+    std::unique_ptr<TextureOpenGL> _dissolveNoiseTexture;
 
     uint32_t _VAO = 0;
-
-    float _dissolveAmount = 0.0f;
-    float _blendFactor = 0.0f;
-    float _targetBlendFactor = 0.0f;
-
-    bool _useDissolve = false;
-    bool _transitioning = false;
 };

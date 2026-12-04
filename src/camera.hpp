@@ -14,5 +14,5 @@ struct Camera
         pos.z = z;
     }
 
-    void Move(float deltaTime);
+    void Move(const Vector3& movement, float turn);
 };

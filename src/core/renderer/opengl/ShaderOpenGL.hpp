@@ -2,25 +2,13 @@
 
 #include "math/Matrix4.hpp"
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 
 class ShaderOpenGL
 {
     public:
-    enum class ShaderType
-    {
-        NONE = -1,
-        VERTEX = 0,
-        FRAGMENT = 1
-    };
-
-    struct ShaderProgramSource
-    {
-        std::string vertexSource;
-        std::string fragmentSource;
-    };
-
-    ShaderOpenGL(const std::string& filename);
+    ShaderOpenGL(const std::string& vertexPath, const std::string& fragmentPath);
     ~ShaderOpenGL();
 
     void Bind() const;
@@ -31,7 +19,6 @@ class ShaderOpenGL
     void SetUniformMat4f(const std::string& name, const Matrix4& matrix);
 
     private:
-    ShaderProgramSource ParseShader(const std::string& file);
     uint32_t CompileShader(unsigned int type, const std::string& source);
     uint32_t CreateShader(const std::string& vertexShader, const std::string& fragmentShader);
 
