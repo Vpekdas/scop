@@ -2,6 +2,8 @@
 
 #include "ITexture.hpp"
 #include "camera.hpp"
+#include <memory>
+#include <string>
 
 enum class RotationAxis
 {
@@ -27,7 +29,7 @@ class IRenderer
     IRenderer() = default;
     virtual ~IRenderer() = default;
 
-    virtual void Start() = 0;
+    virtual void Start(const Mesh& mesh) = 0;
     virtual void Update(float deltaTime, Camera& camera) = 0;
     virtual void Render() = 0;
     virtual void OnWindowResized() {}
@@ -38,7 +40,6 @@ class IRenderer
     virtual void ApplyDissolve() = 0;
 
     virtual void SwapBuffers() = 0;
-    virtual void LoadMesh(std::unique_ptr<Mesh>) = 0;
     virtual void LoadTexture(std::unique_ptr<ITexture>) = 0;
     virtual void LoadNoiseTexture(std::unique_ptr<ITexture>) = 0;
 

@@ -1,6 +1,7 @@
 #include <cstddef>
 #include "RendererOpenGL.hpp"
 #include "IndexBuffer.hpp"
+#include "Mesh.hpp"
 #include "ShaderOpenGL.hpp"
 #include "TextureOpenGL.hpp"
 #include <cstdio>
@@ -84,13 +85,8 @@ Matrix4 RendererOpenGL::GetFinalMatrix(RotationAxis activeAxis, const Matrix4& a
     return accumulatedRotationMatrix * rotationMatrix;
 }
 
-void RendererOpenGL::Start()
+void RendererOpenGL::Start(const Mesh& mesh)
 {
-    if (!_mesh)
-    {
-        throw std::runtime_error("Renderer: model not set");
-    }
-
     if (!_texture)
     {
         throw std::runtime_error("Renderer: texture not set");
@@ -110,8 +106,8 @@ void RendererOpenGL::Start()
     GlCall(glGenVertexArrays(1, &_VAO));
     GlCall(glBindVertexArray(_VAO));
 
-    _vb = std::make_unique<VertexBuffer>(_mesh->_vertexBuffer.data(), _mesh->_vertexBuffer.size() * sizeof(Vertex));
-    _ib = std::make_unique<IndexBuffer>(_mesh->_verticesIndices.data(), _mesh->_verticesIndices.size());
+    _vb = std::make_unique<VertexBuffer>(mesh._vertexBuffer.data(), mesh._vertexBuffer.size() * sizeof(Vertex));
+    _ib = std::make_unique<IndexBuffer>(mesh._verticesIndices.data(), mesh._verticesIndices.size());
 
     // Set up vertex attribute pointers. The first 3 float are the positions.
     // Vertex positions (attribute 0) on shader.
@@ -127,8 +123,8 @@ void RendererOpenGL::Start()
     _noiseTexture->Bind(1);
 
     _projectionMatrix = Matrix4::perspective(45.0f, _window.GetWindowWidth(), _window.GetWindowHeight(), 0.1f, 1000.0f);
-    _translateToOrigin = Matrix4::translation(-_mesh->_pivot);
-    _translateBack = Matrix4::translation(_mesh->_pivot);
+    _translateToOrigin = Matrix4::translation(-mesh._pivot);
+    _translateBack = Matrix4::translation(mesh._pivot);
 
     const std::filesystem::path shaderDirectory = std::filesystem::path(ASSET_DIR) / "shaders/glsl";
     _textureShader = std::make_unique<ShaderOpenGL>(shaderDirectory / "Basic.glsl");
@@ -213,7 +209,7 @@ void RendererOpenGL::Render()
 
     GlCall(glBindVertexArray(_VAO));
     _ib->Bind();
-    GlCall(glDrawElements(GL_TRIANGLES, _mesh->_verticesIndices.size(), GL_UNSIGNED_INT, nullptr));
+    GlCall(glDrawElements(GL_TRIANGLES, _ib->getCount(), GL_UNSIGNED_INT, nullptr));
 }
 
 void RendererOpenGL::SwapBuffers()

@@ -1,3 +1,4 @@
+#include "Mesh.hpp"
 #include "SDL3/SDL_vulkan.h"
 #include "UniformBufferObject.hpp"
 #include "camera.hpp"
@@ -588,9 +589,9 @@ void RendererVulkan::CreateSyncObjects()
     }
 }
 
-void RendererVulkan::CreateVertexBuffer()
+void RendererVulkan::CreateVertexBuffer(const Mesh& mesh)
 {
-    const auto& vertices = _mesh->_vertexBuffer;
+    const auto& vertices = mesh._vertexBuffer;
     if (vertices.empty())
     {
         throw std::runtime_error("Mesh has no vertices");
@@ -612,9 +613,9 @@ void RendererVulkan::CreateVertexBuffer()
     CopyBuffer(stagingBuffer, _vertexBuffer, bufferSize);
 }
 
-void RendererVulkan::CreateIndexBuffer()
+void RendererVulkan::CreateIndexBuffer(const Mesh& mesh)
 {
-    const auto& indices = _mesh->_verticesIndices;
+    const auto& indices = mesh._verticesIndices;
     if (indices.empty())
     {
         throw std::runtime_error("Mesh has no index data");
@@ -635,6 +636,7 @@ void RendererVulkan::CreateIndexBuffer()
                      vk::MemoryPropertyFlagBits::eDeviceLocal);
 
     CopyBuffer(stagingBuffer, _indexBuffer, bufferSize);
+    _indexCount = static_cast<uint32_t>(indices.size());
 }
 void RendererVulkan::CreateUniformBuffers()
 {
@@ -782,7 +784,7 @@ void RendererVulkan::RecordCommandBuffer(uint32_t imageIndex)
     commandBuffer.bindIndexBuffer(*_indexBuffer, 0, vk::IndexType::eUint32);
     commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, _pipelineLayout, 0,
                                      *_descriptorSets[_frameIndex], nullptr);
-    commandBuffer.drawIndexed(static_cast<uint32_t>(_mesh->_verticesIndices.size()), 1, 0, 0, 0);
+    commandBuffer.drawIndexed(_indexCount, 1, 0, 0, 0);
 
     commandBuffer.endRendering();
 
@@ -948,7 +950,7 @@ void RendererVulkan::UpdateUniformBuffer(uint32_t currentImage)
 {
     UniformBufferObject ubo{};
     // Matrix4 multiplication uses row indexing over column-major storage.
-    ubo.model = Matrix4::translation(-_mesh->_pivot) * _accumulatedRotationMatrix;
+    ubo.model = _translateToOrigin * _accumulatedRotationMatrix;
     ubo.view = _viewMatrix;
     // Right-handed projection with Vulkan's [0, 1] depth range.
     // Y is already corrected by the negative viewport height.
@@ -1011,13 +1013,8 @@ Matrix4 RendererVulkan::GetFinalMatrix(RotationAxis activeAxis, const Matrix4& a
     return accumulatedRotationMatrix * rotationMatrix;
 }
 
-void RendererVulkan::Start()
+void RendererVulkan::Start(const Mesh& mesh)
 {
-    if (!_mesh)
-    {
-        throw std::runtime_error("Renderer: model not set");
-    }
-
     if (!_texture)
     {
         throw std::runtime_error("Renderer: texture not set");
@@ -1027,8 +1024,9 @@ void RendererVulkan::Start()
     {
         throw std::runtime_error("Renderer: noise texture not set");
     }
-    CreateVertexBuffer();
-    CreateIndexBuffer();
+    CreateVertexBuffer(mesh);
+    CreateIndexBuffer(mesh);
+    _translateToOrigin = Matrix4::translation(-mesh._pivot);
     CreateDepthResources();
     CreateTextureImage();
     CreateTextureImageView();

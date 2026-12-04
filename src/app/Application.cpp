@@ -51,7 +51,7 @@ void Application::Run()
 
     Uint64 lastTime = SDL_GetPerformanceCounter();
 
-    _renderer->Start();
+    _renderer->Start(_scene.GetMesh());
 
     while (_isRunning)
 

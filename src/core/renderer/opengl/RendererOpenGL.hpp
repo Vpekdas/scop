@@ -7,7 +7,6 @@
 #include <memory>
 
 #include "core/renderer/ITexture.hpp"
-#include "Mesh.hpp"
 #include "core/Window.hpp"
 #include "camera.hpp"
 #include "math/Matrix4.hpp"
@@ -52,7 +51,7 @@ class RendererOpenGL : public IRenderer
     explicit RendererOpenGL(Window& window);
     ~RendererOpenGL();
 
-    void Start() override;
+    void Start(const Mesh& mesh) override;
     void Update(float deltaTime, Camera& camera) override;
     void Render() override;
 
@@ -64,11 +63,6 @@ class RendererOpenGL : public IRenderer
     }
 
     void SwapBuffers() override;
-
-    inline void LoadMesh(std::unique_ptr<Mesh> mesh) override
-    {
-        _mesh = std::move(mesh);
-    }
 
     inline void LoadTexture(std::unique_ptr<ITexture> texture) override
     {
@@ -128,8 +122,6 @@ class RendererOpenGL : public IRenderer
 
     std::unique_ptr<ITexture> _texture;
     std::unique_ptr<ITexture> _noiseTexture;
-
-    std::unique_ptr<Mesh> _mesh;
 
     uint32_t _VAO = 0;
 

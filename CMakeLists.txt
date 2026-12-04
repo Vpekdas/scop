@@ -32,6 +32,7 @@ set(RENDERER_VULKAN_SOURCES
 set(CORE_SOURCES
     src/camera.cpp
     src/Mesh.cpp
+    src/core/Scene.cpp
     src/core/Window.cpp
 )
 

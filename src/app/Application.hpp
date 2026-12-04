@@ -1,12 +1,10 @@
 #pragma once
 
-#include "Mesh.hpp"
+#include "core/Scene.hpp"
 #include "core/Window.hpp"
 #include "camera.hpp"
 #include "core/renderer/IRenderer.hpp"
 #include <memory>
-
-class Mesh;
 
 class Application
 {
@@ -20,7 +18,7 @@ class Application
 
     inline void LoadMesh(const std::string& path)
     {
-        _renderer->LoadMesh(std::make_unique<Mesh>(path));
+        _scene.LoadMesh(path);
     }
 
     inline void LoadTexture(const std::string& path)
@@ -37,6 +35,7 @@ class Application
 
     private:
     std::unique_ptr<Window> _window;
+    Scene _scene;
     std::unique_ptr<IRenderer> _renderer;
     Camera _camera;
 

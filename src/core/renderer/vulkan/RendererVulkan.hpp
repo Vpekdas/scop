@@ -10,7 +10,6 @@
 #include <vulkan/vulkan_raii.hpp>
 
 #include "core/renderer/ITexture.hpp"
-#include "Mesh.hpp"
 #include "core/Window.hpp"
 #include "camera.hpp"
 #include "math/Matrix4.hpp"
@@ -31,7 +30,7 @@ class RendererVulkan : public IRenderer
     explicit RendererVulkan(Window& window);
     ~RendererVulkan();
 
-    void Start() override;
+    void Start(const Mesh& mesh) override;
     void Update(float deltaTime, Camera& camera) override;
     void Render() override;
     void OnWindowResized() override
@@ -47,11 +46,6 @@ class RendererVulkan : public IRenderer
     }
 
     void SwapBuffers() override;
-
-    inline void LoadMesh(std::unique_ptr<Mesh> mesh) override
-    {
-        _mesh = std::move(mesh);
-    }
 
     inline void LoadTexture(std::unique_ptr<ITexture> texture) override
     {
@@ -114,8 +108,8 @@ class RendererVulkan : public IRenderer
     void CreateTextureSampler();
     void CreateCommandBuffers();
     void CreateSyncObjects();
-    void CreateVertexBuffer();
-    void CreateIndexBuffer();
+    void CreateVertexBuffer(const Mesh& mesh);
+    void CreateIndexBuffer(const Mesh& mesh);
     void CreateUniformBuffers();
     void CreateDescriptorPool();
     void CreateDescriptorSets();
@@ -214,7 +208,7 @@ class RendererVulkan : public IRenderer
     std::unique_ptr<ITexture> _texture;
     std::unique_ptr<ITexture> _noiseTexture;
 
-    std::unique_ptr<Mesh> _mesh;
+    uint32_t _indexCount = 0;
 
     float _dissolveAmount = 0.0f;
     float _blendFactor = 0.0f;
