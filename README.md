@@ -37,6 +37,9 @@ The objective is to create a simple 3D OBJ renderer that displays textures and c
 ### Model Controls
 | Key   | Action |
 |:-----:|--------|
+| `1`   | Keep the humanoid idle |
+| `2`   | Walk in place |
+| `3`   | Jump once and land |
 | `X`   | Set rotation axis to X |
 | `Y`   | Set rotation axis to Y |
 | `Z`   | Set rotation axis to Z |
@@ -112,10 +115,18 @@ On macOS, OpenGL is deprecated, so you might encounter warnings during the build
 
 ## Run
 
-- To run the program, provide the path to an OBJ model and its corresponding TGA texture file as arguments:
+Run the humanoid demo with the default Vulkan build.
 
 ```bash
-./build/Release/scop [./assets/models/.obj] [./assets/textures/.tga]
+./build/scop
+```
+
+To run it with OpenGL, configure a build with OpenGL enabled and Vulkan disabled.
+
+```bash
+cmake -S . -B build/opengl -DRENDERER_OPENGL=ON -DRENDERER_VULKAN=OFF
+cmake --build build/opengl --config Release
+./build/opengl/scop
 ```
 
 ## Credits

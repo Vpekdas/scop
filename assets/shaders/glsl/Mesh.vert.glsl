@@ -9,7 +9,8 @@ uniform mat4 u_ProjectionMatrix;
 
 out vec2 v_TexCoord;
 
-void main() {
-    gl_Position = u_ProjectionMatrix * u_ViewMatrix * u_ModelMatrix * position;
-    v_TexCoord = texCoord;
+void main()
+{
+	gl_Position = u_ProjectionMatrix * u_ViewMatrix * u_ModelMatrix * position;
+	v_TexCoord = texCoord;
 }

@@ -3,16 +3,17 @@
 
 Scene::Renderable& Scene::AddMesh(Mesh mesh)
 {
-    _renderable = {std::move(mesh), Material{}, std::nullopt};
-    return _renderable;
+	_renderable = {};
+	_renderable.mesh = std::move(mesh);
+	return _renderable;
 }
 
 Scene::Renderable& Scene::GetRenderable()
 {
-    return _renderable;
+	return _renderable;
 }
 
 const Scene::Renderable& Scene::GetRenderable() const
 {
-    return _renderable;
+	return _renderable;
 }

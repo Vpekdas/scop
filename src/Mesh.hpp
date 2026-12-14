@@ -9,32 +9,34 @@
 
 class Mesh
 {
-    public:
-    Mesh() = default;
-    Mesh(const std::string& filename);
+public:
+	Mesh() = default;
+	Mesh(const std::string& filename);
 
-    void TriangulateFaces(const std::vector<std::string>& verticesString);
+	static Mesh CreateUnitCube();
 
-    void CreateFaces(const std::vector<std::string>& vertices);
-    void CalculatePivot();
-    void CalculateTextureCoordinates();
+	void TriangulateFaces(const std::vector<std::string>& verticesString);
 
-    std::vector<Vector3> _vertices;
-    std::vector<uint32_t> _verticesIndices;
+	void CreateFaces(const std::vector<std::string>& vertices);
+	void CalculatePivot();
+	void CalculateTextureCoordinates();
 
-    std::vector<Vector3> _normals;
+	std::vector<Vector3> _vertices;
+	std::vector<uint32_t> _verticesIndices;
 
-    std::vector<Vector2> _textureCoordinates;
-    std::vector<uint32_t> _textureIndices;
+	std::vector<Vector3> _normals;
 
-    std::vector<Vertex> _vertexBuffer;
+	std::vector<Vector2> _textureCoordinates;
+	std::vector<uint32_t> _textureIndices;
 
-    std::unordered_map<std::string, uint32_t> _uniqueVertices;
-    std::vector<std::string> _triangleVertices;
+	std::vector<Vertex> _vertexBuffer;
 
-    Vector3 _pivot;
+	std::unordered_map<std::string, uint32_t> _uniqueVertices;
+	std::vector<std::string> _triangleVertices;
 
-    private:
-    std::vector<bool> _hasNormal;
-    std::vector<bool> _hasTexCoord;
+	Vector3 _pivot;
+
+private:
+	std::vector<bool> _hasNormal;
+	std::vector<bool> _hasTexCoord;
 };

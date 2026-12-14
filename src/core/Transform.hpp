@@ -4,12 +4,11 @@
 
 struct Transform
 {
-    Vector3 position;
-    Matrix4 rotation;
+	Vector3 position;
+	Matrix4 rotation;
 
-    Matrix4 GetModelMatrix(const Vector3& pivot) const
-    {
-        // Matrix4 multiplies the rows of its column-major storage.
-        return Matrix4::translation(-pivot) * rotation * Matrix4::translation(position);
-    }
+	Matrix4 GetModelMatrix(const Vector3& pivot) const
+	{
+		return Matrix4::translation(-pivot) * rotation * Matrix4::translation(position);
+	}
 };

@@ -11,21 +11,23 @@
 // Index Buffer, we would store the same vertex multiple times in the buffer,
 // which is less efficient in terms of memory usage.
 
-class IndexBuffer {
-    public:
-    // Generate an GL_ELEMENT_ARRAY_BUFFER, bind it and setting it to
-    // GL_STATIC_DRAW.
-    IndexBuffer(const unsigned int *data, unsigned int count);
-    ~IndexBuffer();
+class IndexBuffer
+{
+public:
+	// Generate an GL_ELEMENT_ARRAY_BUFFER, bind it and setting it to
+	// GL_STATIC_DRAW.
+	IndexBuffer(const unsigned int* data, unsigned int count);
+	~IndexBuffer();
 
-    void Bind() const;
-    void Unbind() const;
+	void Bind() const;
+	void Unbind() const;
 
-    inline unsigned int getCount() const {
-        return _count;
-    }
+	inline unsigned int getCount() const
+	{
+		return _count;
+	}
 
-    private:
-    unsigned int _rendererId;
-    unsigned int _count;
+private:
+	unsigned int _rendererId;
+	unsigned int _count;
 };
