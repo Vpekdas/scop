@@ -14,8 +14,8 @@ struct UniformBuffer
 
 struct DrawParameters
 {
-	// The fragment surface parameters occupy the first eight bytes.
-	[[vk::offset(16)]] float4x4 model;
+	// The fragment surface parameters occupy the first 32 bytes.
+	[[vk::offset(32)]] float4x4 model;
 };
 [[vk::push_constant]] DrawParameters draw;
 

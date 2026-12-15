@@ -129,6 +129,7 @@ void RendererOpenGL::Render(const Scene::Renderable& renderable)
 	auto& surfaceShader = textured ? *_textureShader : *_grayShader;
 	ShaderOpenGL& shader = dissolving ? *_dissolveShader : surfaceShader;
 	shader.Bind();
+	shader.SetUniform1f("u_TriangleShading", renderable.humanoid ? 0.0f : 1.0f);
 
 	if (textured || dissolving)
 	{
@@ -144,8 +145,9 @@ void RendererOpenGL::Render(const Scene::Renderable& renderable)
 
 	GlCall(glBindVertexArray(_VAO));
 	_ib->Bind();
-	const auto drawMesh = [&](const Matrix4& model) {
+	const auto drawMesh = [&](const Matrix4& model, const Vector3& color) {
 		shader.SetUniformMat4f("u_ModelMatrix", model);
+		shader.SetUniform3f("u_BaseColor", color);
 		GlCall(glDrawElements(GL_TRIANGLES, _ib->getCount(), GL_UNSIGNED_INT, nullptr));
 	};
 	if (renderable.humanoid)
@@ -154,7 +156,7 @@ void RendererOpenGL::Render(const Scene::Renderable& renderable)
 	}
 	else
 	{
-		drawMesh(renderable.transform.GetModelMatrix(renderable.mesh._pivot));
+		drawMesh(renderable.transform.GetModelMatrix(renderable.mesh._pivot), renderable.material.baseColor);
 	}
 }
 

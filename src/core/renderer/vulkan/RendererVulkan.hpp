@@ -56,10 +56,12 @@ private:
 	{
 		float textureBlend;
 		float dissolveAmount;
+		float triangleShading;
+		alignas(16) Vector3 baseColor;
 	};
 
-	static constexpr uint32_t ModelPushConstantOffset = 16;
-	static_assert(sizeof(SurfaceParameters) <= ModelPushConstantOffset);
+	static constexpr uint32_t ModelPushConstantOffset = 32;
+	static_assert(offsetof(SurfaceParameters, baseColor) == 16 && sizeof(SurfaceParameters) == ModelPushConstantOffset);
 
 	static vk::SurfaceFormatKHR ChooseSwapSurfaceFormat(const std::vector<vk::SurfaceFormatKHR>& availableFormats);
 	static vk::PresentModeKHR ChooseSwapPresentMode(const std::vector<vk::PresentModeKHR>& availablePresentModes);

@@ -96,6 +96,11 @@ void ShaderOpenGL::SetUniform1f(const std::string& name, float value)
 	GlCall(glUniform1f(GetUniformLocation(name), value));
 }
 
+void ShaderOpenGL::SetUniform3f(const std::string& name, const Vector3& value)
+{
+	GlCall(glUniform3f(GetUniformLocation(name), value.x, value.y, value.z));
+}
+
 int ShaderOpenGL::GetUniformLocation(const std::string& name)
 {
 	if (_uniformCache.find(name) != _uniformCache.end())

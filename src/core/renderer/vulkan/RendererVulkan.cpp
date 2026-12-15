@@ -812,7 +812,8 @@ void RendererVulkan::RecordCommandBuffer(uint32_t imageIndex, const Scene::Rende
 		.pDepthAttachment = &depthAttachmentInfo };
 
 	commandBuffer.beginRendering(renderingInfo);
-	const SurfaceParameters surface{ renderable.textureBlend, renderable.dissolveAmount };
+	SurfaceParameters surface{ renderable.textureBlend, renderable.dissolveAmount,
+		renderable.humanoid ? 0.0f : 1.0f, renderable.material.baseColor };
 	const bool dissolving = _dissolveNoiseImage && surface.dissolveAmount > 0.0f;
 	const auto& pipelines = _polygonPipelines[static_cast<size_t>(_polygonMode)];
 	const bool textured = surface.textureBlend > 0.0f;
@@ -824,23 +825,23 @@ void RendererVulkan::RecordCommandBuffer(uint32_t imageIndex, const Scene::Rende
 	commandBuffer.bindVertexBuffers(0, *_vertexBuffer, { 0 });
 	commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, _pipelineLayout, 0,
 		*_descriptorSets[_frameIndex], nullptr);
-	if (textured || dissolving)
-	{
-		commandBuffer.pushConstants(*_pipelineLayout, vk::ShaderStageFlagBits::eFragment, 0, sizeof(surface), &surface);
-	}
 	const bool indexedWireframe = !_supportsNonSolidFill && _polygonMode == RenderMode::LINE;
 	if (indexedWireframe)
 	{
 		commandBuffer.bindIndexBuffer(*_wireframeIndexBuffer, 0, vk::IndexType::eUint32);
 	}
+	const auto drawMesh = [&](const Matrix4& model, const Vector3& color) {
+		surface.baseColor = color;
+		commandBuffer.pushConstants(*_pipelineLayout, vk::ShaderStageFlagBits::eFragment, 0, sizeof(surface), &surface);
+		DrawMesh(commandBuffer, model, indexedWireframe);
+	};
 	if (renderable.humanoid)
 	{
-		const auto drawUnitCube = [&](const Matrix4& model) { DrawMesh(commandBuffer, model, indexedWireframe); };
-		renderable.humanoid->Draw(renderable.transform, drawUnitCube);
+		renderable.humanoid->Draw(renderable.transform, drawMesh);
 	}
 	else
 	{
-		DrawMesh(commandBuffer, renderable.transform.GetModelMatrix(renderable.mesh._pivot), indexedWireframe);
+		drawMesh(renderable.transform.GetModelMatrix(renderable.mesh._pivot), renderable.material.baseColor);
 	}
 
 	commandBuffer.endRendering();

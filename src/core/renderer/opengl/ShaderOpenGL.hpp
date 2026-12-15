@@ -16,6 +16,7 @@ public:
 
 	void SetUniform1i(const std::string& name, float value);
 	void SetUniform1f(const std::string& name, float value);
+	void SetUniform3f(const std::string& name, const Vector3& value);
 	void SetUniformMat4f(const std::string& name, const Matrix4& matrix);
 
 private:
